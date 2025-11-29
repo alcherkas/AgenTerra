@@ -11,6 +11,11 @@ This document provides an overview of all available agents in the AgenTerra proj
   - **Tests** to verify correctness and reliability.
   - **Samples** to demonstrate usage and provide examples.
 - Create a **feature branch** for each new feature before starting implementation.
+- **Minimize external dependencies** to reduce security risks and attack surface:
+  - Evaluate if a dependency is truly necessary before adding it.
+  - Prefer inline implementations for small utilities (e.g., SVG icons) over external packages.
+  - Each dependency adds supply chain risk—fewer packages mean fewer vulnerabilities.
+  - Use `npm audit` regularly and keep `package-lock.json` committed.
 
 ## Sample Code Organization
 - Sample code should be organized into separate classes in the `samples/AgenTerra.Sample` directory.
