@@ -6,8 +6,10 @@ Console.WriteLine("Select a sample to run:");
 Console.WriteLine("1. Reasoning Tools - Fox, Chicken, and Grain Puzzle");
 Console.WriteLine("2. Workflow Session State - Shopping Cart");
 Console.WriteLine("3. Knowledge Readers - Document Text Extraction");
+Console.WriteLine("4. Agent Integration - LLM-Powered Agent with Tools (OpenAI)");
+Console.WriteLine("5. Agent Integration - LLM-Powered Agent with Tools (Ollama)");
 Console.WriteLine();
-Console.Write("Enter your choice (1, 2, or 3): ");
+Console.Write("Enter your choice (1-5): ");
 
 var choice = Console.ReadLine();
 
@@ -26,6 +28,12 @@ switch (choice)
     case "3":
         await KnowledgeReadersSample.RunAsync();
         break;
+    case "4":
+        await AgentIntegrationSample.RunAsync();
+        break;
+    case "5":
+        await OllamaAgentSample.RunAsync();
+        break;
     default:
         Console.WriteLine("Invalid choice. Running all samples...");
         Console.WriteLine();
@@ -38,5 +46,9 @@ switch (choice)
         Console.WriteLine(new string('=', 60));
         Console.WriteLine();
         await KnowledgeReadersSample.RunAsync();
+        Console.WriteLine();
+        Console.WriteLine(new string('=', 60));
+        Console.WriteLine();
+        await AgentIntegrationSample.RunAsync();
         break;
 }
