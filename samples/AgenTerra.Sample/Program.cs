@@ -8,8 +8,9 @@ Console.WriteLine("2. Workflow Session State - Shopping Cart");
 Console.WriteLine("3. Knowledge Readers - Document Text Extraction");
 Console.WriteLine("4. Agent Integration - LLM-Powered Agent with Tools (OpenAI)");
 Console.WriteLine("5. Agent Integration - LLM-Powered Agent with Tools (Ollama)");
+Console.WriteLine("6. API Client - Call AgenTerra REST API");
 Console.WriteLine();
-Console.Write("Enter your choice (1-5): ");
+Console.Write("Enter your choice (1-6): ");
 
 var choice = Console.ReadLine();
 
@@ -33,6 +34,9 @@ switch (choice)
         break;
     case "5":
         await OllamaAgentSample.RunAsync();
+        break;
+    case "6":
+        await ApiSample.RunAsync();
         break;
     default:
         Console.WriteLine("Invalid choice. Running all samples...");

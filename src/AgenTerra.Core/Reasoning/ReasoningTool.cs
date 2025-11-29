@@ -65,7 +65,7 @@ public class ReasoningTool : IReasoningTool, IDisposable
 
         var response = new StringBuilder();
         response.AppendLine($"[THINK] {input.Title}");
-        response.AppendLine($"Confidence: {input.Confidence:F2}");
+        response.AppendLine($"Confidence: {input.Confidence.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}");
         response.AppendLine(content.ToString());
         response.AppendLine($"Recorded at: {step.Timestamp:O}");
 
@@ -128,7 +128,7 @@ public class ReasoningTool : IReasoningTool, IDisposable
 
         var response = new StringBuilder();
         response.AppendLine($"[ANALYZE] {input.Title}");
-        response.AppendLine($"Confidence: {input.Confidence:F2}");
+        response.AppendLine($"Confidence: {input.Confidence.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}");
         response.AppendLine(content.ToString());
         response.AppendLine($"Recorded at: {step.Timestamp:O}");
 
