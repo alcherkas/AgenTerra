@@ -26,7 +26,7 @@ public class SessionEndpointsTests : IClassFixture<TestWebApplicationFactory>
         var session = new WorkflowSession
         {
             SessionId = sessionId,
-            SessionState = new Dictionary<string, object?> { ["key"] = "value" },
+            SessionState = new Dictionary<string, object> { ["key"] = "value" },
             CreatedAt = DateTime.UtcNow.AddMinutes(-10),
             UpdatedAt = DateTime.UtcNow
         };
@@ -73,7 +73,7 @@ public class SessionEndpointsTests : IClassFixture<TestWebApplicationFactory>
         var session = new WorkflowSession
         {
             SessionId = sessionId,
-            SessionState = new Dictionary<string, object?>()
+            SessionState = new Dictionary<string, object>()
         };
 
         _factory.MockStateStore
