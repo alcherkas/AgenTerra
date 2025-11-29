@@ -1,6 +1,7 @@
 using AgenTerra.Core.Agent;
 using AgenTerra.Core.Knowledge;
 using AgenTerra.Core.Reasoning;
+using AgenTerra.Core.State;
 using Microsoft.Extensions.AI;
 using OpenAI;
 
@@ -8,7 +9,8 @@ namespace AgenTerra.Sample;
 
 /// <summary>
 /// Demonstrates AgenTerraAgent solving problems using reasoning tools.
-/// Shows how to create an LLM-powered agent that can use AgenTerra capabilities.
+/// Shows how to create an LLM-powered agent that can use AgenTerra capabilities,
+/// including streaming responses and conversation persistence.
 /// </summary>
 public static class AgentIntegrationSample
 {
@@ -45,6 +47,7 @@ public static class AgentIntegrationSample
         // Create agent with reasoning and knowledge tools
         using var reasoningTool = new ReasoningTool();
         var readerFactory = new DocumentReaderFactory();
+        using var stateStore = new InMemoryWorkflowStateStore();
 
         var agent = new AgenTerraAgentBuilder()
             .WithChatClient(chatClient)
@@ -62,6 +65,7 @@ public static class AgentIntegrationSample
                 """)
             .WithReasoningTools(reasoningTool)
             .WithKnowledgeTools(readerFactory)
+            .WithStateStore(stateStore)
             .Build();
 
         Console.WriteLine($"Agent Name: {agent.Name}");
@@ -113,6 +117,26 @@ public static class AgentIntegrationSample
                     Console.WriteLine();
                 }
             }
+
+            // Demonstrate streaming
+            Console.WriteLine("=== Streaming Example ===");
+            Console.WriteLine("User: What is 2 + 2?");
+            Console.Write("Agent: ");
+
+            await foreach (var update in agent.ChatStreamAsync("What is 2 + 2?"))
+            {
+                if (update.Text != null)
+                {
+                    Console.Write(update.Text);
+                }
+            }
+            Console.WriteLine();
+            Console.WriteLine();
+
+            // Show conversation history
+            Console.WriteLine("=== Conversation History ===");
+            var conversationHistory = await agent.GetConversationHistoryAsync();
+            Console.WriteLine($"Total messages in history: {conversationHistory.Count}");
         }
         catch (Exception ex)
         {
@@ -133,24 +157,35 @@ public static class AgentIntegrationSample
                 .GetChatClient("gpt-4o-mini")
                 .AsIChatClient();
             
-            // Create reasoning and knowledge tools
+            // Create reasoning, knowledge, and state tools
             var reasoningTool = new ReasoningTool();
             var readerFactory = new DocumentReaderFactory();
+            var stateStore = new InMemoryWorkflowStateStore();
             
-            // Build the agent
+            // Build the agent with persistence
             var agent = new AgenTerraAgentBuilder()
                 .WithChatClient(chatClient)
                 .WithName("Problem Solver")
                 .WithInstructions("You are a problem-solving assistant...")
                 .WithReasoningTools(reasoningTool)
                 .WithKnowledgeTools(readerFactory)
+                .WithStateStore(stateStore)
                 .Build();
             
             // Chat with the agent
             var response = await agent.ChatAsync("Solve this puzzle...");
             
+            // Stream responses
+            await foreach (var update in agent.ChatStreamAsync("What is 2+2?"))
+            {
+                Console.Write(update.Text);
+            }
+            
+            // View conversation history (persisted)
+            var history = await agent.GetConversationHistoryAsync();
+            
             // View reasoning history
-            var history = reasoningTool.GetReasoningHistory(agent.SessionId);
+            var reasoningHistory = reasoningTool.GetReasoningHistory(agent.SessionId);
             """);
         Console.WriteLine();
         Console.WriteLine("--- Using Dependency Injection ---");
@@ -167,6 +202,8 @@ public static class AgentIntegrationSample
                     options.SystemInstructions = "You are a helpful assistant...";
                 });
             
+            // IWorkflowStateStore is auto-injected for conversation persistence
+            
             // Then inject AgenTerraAgent where needed:
             public class MyService
             {
@@ -180,6 +217,15 @@ public static class AgentIntegrationSample
                 public async Task<string> AskAsync(string question)
                 {
                     return await _agent.ChatAsync(question);
+                }
+                
+                public async IAsyncEnumerable<string> AskStreamingAsync(string question)
+                {
+                    await foreach (var update in _agent.ChatStreamAsync(question))
+                    {
+                        if (update.Text != null)
+                            yield return update.Text;
+                    }
                 }
             }
             """);

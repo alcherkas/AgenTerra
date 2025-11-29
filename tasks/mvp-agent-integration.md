@@ -1,7 +1,9 @@
 # MVP Agent Integration
 
+> ⚠️ **SUPERSEDED**: This task has been replaced by [microsoft-agents-ai-migration.md](microsoft-agents-ai-migration.md) which uses `Microsoft.Agents.AI` package with `ChatClientAgent` instead of a custom tool loop implementation.
+
 **Priority:** High  
-**Status:** Not Started  
+**Status:** Superseded  
 **Created:** 2024-11-29  
 **Estimated Effort:** 2-3 days
 

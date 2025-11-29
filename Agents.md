@@ -3,7 +3,10 @@
 This document provides an overview of all available agents in the AgenTerra project.
 
 ## Project Guidelines
-- The project should use the **Microsoft Agent Framework** to work with AI capabilities.
+- The project should use the **Microsoft.Agents.AI** NuGet package for all AI agent capabilities.
+  - Provides `ChatClientAgent`, `AgentThread`, built-in tool loop, and streaming support.
+  - Includes `Microsoft.Extensions.AI.Abstractions` as a dependency (`IChatClient`, `AIFunction`, `ChatMessage`, etc.).
+  - See [Microsoft Agent Framework](https://github.com/microsoft/agent-framework) for documentation.
 - Each feature implementation must include:
   - **Tests** to verify correctness and reliability.
   - **Samples** to demonstrate usage and provide examples.

@@ -1,6 +1,8 @@
 using AgenTerra.Core.Agent.Tools;
 using AgenTerra.Core.Knowledge;
 using AgenTerra.Core.Reasoning;
+using AgenTerra.Core.State;
+using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
 namespace AgenTerra.Core.Agent;
@@ -13,6 +15,7 @@ public class AgenTerraAgentBuilder
     private IChatClient? _chatClient;
     private IReasoningTool? _reasoningTool;
     private DocumentReaderFactory? _readerFactory;
+    private IWorkflowStateStore? _stateStore;
     private readonly AgenTerraAgentOptions _options = new();
     private readonly List<AIFunction> _additionalTools = new();
 
@@ -95,6 +98,17 @@ public class AgenTerraAgentBuilder
     }
 
     /// <summary>
+    /// Sets the workflow state store for conversation persistence.
+    /// </summary>
+    /// <param name="stateStore">The workflow state store to use.</param>
+    /// <returns>The builder instance for method chaining.</returns>
+    public AgenTerraAgentBuilder WithStateStore(IWorkflowStateStore stateStore)
+    {
+        _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
+        return this;
+    }
+
+    /// <summary>
     /// Adds a custom AIFunction tool to the agent.
     /// </summary>
     /// <param name="tool">The tool to add.</param>
@@ -132,6 +146,7 @@ public class AgenTerraAgentBuilder
         var sessionId = _options.SessionId ?? Guid.NewGuid().ToString();
         _options.SessionId = sessionId;
 
+        // Collect all tools
         var tools = new List<AIFunction>();
 
         // Add reasoning tools
@@ -150,7 +165,28 @@ public class AgenTerraAgentBuilder
 
         // Add custom tools
         tools.AddRange(_additionalTools);
+        _options.Tools = tools;
 
-        return new AgenTerraAgent(_chatClient, _options, tools);
+        // Create ChatClientAgent using extension method
+        var agent = _chatClient.CreateAIAgent(
+            instructions: _options.SystemInstructions,
+            name: _options.Name,
+            tools: tools.Cast<AITool>().ToList());
+
+        // Create thread with or without persistence
+        AgentThread thread;
+        WorkflowStateChatMessageStore? messageStore = null;
+
+        if (_stateStore != null)
+        {
+            messageStore = new WorkflowStateChatMessageStore(_stateStore, sessionId);
+            thread = agent.GetNewThread(messageStore);
+        }
+        else
+        {
+            thread = agent.GetNewThread();
+        }
+
+        return new AgenTerraAgent(agent, thread, _options, messageStore);
     }
 }

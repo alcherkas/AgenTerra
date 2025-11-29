@@ -1,37 +1,37 @@
+using System.Runtime.CompilerServices;
+using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
 namespace AgenTerra.Core.Agent;
 
 /// <summary>
 /// An AI agent that integrates AgenTerra's reasoning and knowledge capabilities.
+/// This is a facade over ChatClientAgent from Microsoft.Agents.AI.
 /// </summary>
 public class AgenTerraAgent
 {
-    private readonly IChatClient _chatClient;
+    private readonly ChatClientAgent _agent;
+    private readonly AgentThread _thread;
     private readonly AgenTerraAgentOptions _options;
-    private readonly IReadOnlyList<AIFunction> _tools;
-    private readonly List<ChatMessage> _conversationHistory;
+    private readonly WorkflowStateChatMessageStore? _messageStore;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AgenTerraAgent"/> class.
     /// </summary>
-    /// <param name="chatClient">The chat client for LLM communication.</param>
+    /// <param name="agent">The underlying ChatClientAgent.</param>
+    /// <param name="thread">The agent thread for conversation state.</param>
     /// <param name="options">The agent configuration options.</param>
-    /// <param name="tools">The tools available to the agent.</param>
-    public AgenTerraAgent(
-        IChatClient chatClient,
+    /// <param name="messageStore">Optional message store for persistence.</param>
+    internal AgenTerraAgent(
+        ChatClientAgent agent,
+        AgentThread thread,
         AgenTerraAgentOptions options,
-        IEnumerable<AIFunction> tools)
+        WorkflowStateChatMessageStore? messageStore = null)
     {
-        _chatClient = chatClient ?? throw new ArgumentNullException(nameof(chatClient));
+        _agent = agent ?? throw new ArgumentNullException(nameof(agent));
+        _thread = thread ?? throw new ArgumentNullException(nameof(thread));
         _options = options ?? throw new ArgumentNullException(nameof(options));
-        _tools = tools?.ToList() ?? new List<AIFunction>();
-        _conversationHistory = new List<ChatMessage>();
-
-        if (!string.IsNullOrWhiteSpace(options.SystemInstructions))
-        {
-            _conversationHistory.Add(new ChatMessage(ChatRole.System, options.SystemInstructions));
-        }
+        _messageStore = messageStore;
     }
 
     /// <summary>
@@ -47,15 +47,20 @@ public class AgenTerraAgent
     /// <summary>
     /// Gets the available tools for this agent.
     /// </summary>
-    public IReadOnlyList<AIFunction> Tools => _tools;
+    public IReadOnlyList<AIFunction> Tools => _options.Tools;
+
+    /// <summary>
+    /// Gets the underlying AgentThread for advanced scenarios.
+    /// </summary>
+    public AgentThread Thread => _thread;
 
     /// <summary>
     /// Sends a message to the agent and gets a response.
-    /// Automatically handles tool calls in a loop until the agent provides a final response.
+    /// The ChatClientAgent handles tool calls automatically.
     /// </summary>
     /// <param name="message">The user message to send.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The agent's final response.</returns>
+    /// <returns>The agent's final response text.</returns>
     public async Task<string> ChatAsync(string message, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(message))
@@ -63,87 +68,39 @@ public class AgenTerraAgent
             throw new ArgumentException("Message cannot be empty.", nameof(message));
         }
 
-        _conversationHistory.Add(new ChatMessage(ChatRole.User, message));
-
-        var chatOptions = new ChatOptions
-        {
-            Tools = _tools.Cast<AITool>().ToList()
-        };
-
-        // Maximum iterations to prevent infinite loops
-        const int maxIterations = 50;
-        var iterations = 0;
-
-        while (iterations++ < maxIterations)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var response = await _chatClient.GetResponseAsync(
-                _conversationHistory,
-                chatOptions,
-                cancellationToken);
-
-            _conversationHistory.AddRange(response.Messages);
-
-            // Check if there are tool calls to process
-            var toolCalls = response.Messages
-                .SelectMany(m => m.Contents)
-                .OfType<FunctionCallContent>()
-                .ToList();
-
-            if (toolCalls.Count == 0)
-            {
-                // No tool calls - return the text response
-                return response.Text ?? string.Empty;
-            }
-
-            // Process tool calls
-            var toolResultMessages = new List<ChatMessage>();
-            foreach (var toolCall in toolCalls)
-            {
-                var tool = _tools.FirstOrDefault(t => t.Name == toolCall.Name);
-                if (tool != null)
-                {
-                    try
-                    {
-                        // Convert arguments to AIFunctionArguments
-                        var args = toolCall.Arguments != null 
-                            ? new AIFunctionArguments(toolCall.Arguments!) 
-                            : new AIFunctionArguments();
-                        var result = await tool.InvokeAsync(args, cancellationToken);
-                        var resultContent = new FunctionResultContent(toolCall.CallId, result?.ToString() ?? "");
-                        toolResultMessages.Add(new ChatMessage(ChatRole.Tool, [resultContent]));
-                    }
-                    catch (Exception ex)
-                    {
-                        var errorContent = new FunctionResultContent(toolCall.CallId, $"Error: {ex.Message}");
-                        toolResultMessages.Add(new ChatMessage(ChatRole.Tool, [errorContent]));
-                    }
-                }
-                else
-                {
-                    var errorContent = new FunctionResultContent(toolCall.CallId, $"Error: Unknown tool '{toolCall.Name}'");
-                    toolResultMessages.Add(new ChatMessage(ChatRole.Tool, [errorContent]));
-                }
-            }
-
-            _conversationHistory.AddRange(toolResultMessages);
-        }
-
-        // If we hit the iteration limit, return what we have
-        return "Agent reached maximum tool call iterations. Please try simplifying your request.";
+        var response = await _agent.RunAsync(message, _thread, cancellationToken: cancellationToken);
+        return response.Text ?? string.Empty;
     }
 
     /// <summary>
-    /// Clears the conversation history (except system message).
+    /// Sends a message to the agent and streams the response.
     /// </summary>
-    public void ClearHistory()
+    /// <param name="message">The user message to send.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>An async enumerable of response updates.</returns>
+    public async IAsyncEnumerable<AgentRunResponseUpdate> ChatStreamAsync(
+        string message,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var systemMessage = _conversationHistory.FirstOrDefault(m => m.Role == ChatRole.System);
-        _conversationHistory.Clear();
-        if (systemMessage != null)
+        if (string.IsNullOrWhiteSpace(message))
         {
-            _conversationHistory.Add(systemMessage);
+            throw new ArgumentException("Message cannot be empty.", nameof(message));
+        }
+
+        await foreach (var update in _agent.RunStreamingAsync(message, _thread, cancellationToken: cancellationToken))
+        {
+            yield return update;
+        }
+    }
+
+    /// <summary>
+    /// Clears the conversation history.
+    /// </summary>
+    public async Task ClearHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        if (_messageStore != null)
+        {
+            await _messageStore.ClearAsync(cancellationToken);
         }
     }
 
@@ -151,8 +108,14 @@ public class AgenTerraAgent
     /// Gets a copy of the current conversation history.
     /// </summary>
     /// <returns>A read-only list of chat messages in the conversation.</returns>
-    public IReadOnlyList<ChatMessage> GetConversationHistory()
+    public async Task<IReadOnlyList<ChatMessage>> GetConversationHistoryAsync(
+        CancellationToken cancellationToken = default)
     {
-        return _conversationHistory.ToList();
+        if (_messageStore != null)
+        {
+            var messages = await _messageStore.GetMessagesAsync(cancellationToken);
+            return messages.ToList();
+        }
+        return Array.Empty<ChatMessage>();
     }
 }

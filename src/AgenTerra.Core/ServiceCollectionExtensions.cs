@@ -52,6 +52,8 @@ public static class ServiceCollectionExtensions
     /// </list>
     /// The agent is registered as transient because each agent instance maintains its own conversation history.
     /// For shared conversation state across requests, consider using the <see cref="IWorkflowStateStore"/>.
+    /// When an <see cref="IWorkflowStateStore"/> is registered (via AddAgenTerra), it will be automatically
+    /// injected into the agent for conversation persistence.
     /// </remarks>
     public static IServiceCollection AddAgenTerraAgent(
         this IServiceCollection services,
@@ -74,6 +76,13 @@ public static class ServiceCollectionExtensions
                 .WithName(options.Name)
                 .WithReasoningTools(sp.GetRequiredService<IReasoningTool>())
                 .WithKnowledgeTools(sp.GetRequiredService<DocumentReaderFactory>());
+
+            // Auto-inject state store if registered
+            var stateStore = sp.GetService<IWorkflowStateStore>();
+            if (stateStore != null)
+            {
+                builder.WithStateStore(stateStore);
+            }
 
             if (!string.IsNullOrWhiteSpace(options.SystemInstructions))
             {

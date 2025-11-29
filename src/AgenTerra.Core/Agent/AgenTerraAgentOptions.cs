@@ -1,3 +1,5 @@
+using Microsoft.Extensions.AI;
+
 namespace AgenTerra.Core.Agent;
 
 /// <summary>
@@ -32,9 +34,15 @@ public class AgenTerraAgentOptions
     public string? SessionId { get; set; }
 
     /// <summary>
+    /// Gets or sets the tools available to the agent.
+    /// This is set internally by the builder.
+    /// </summary>
+    internal IReadOnlyList<AIFunction> Tools { get; set; } = Array.Empty<AIFunction>();
+
+    /// <summary>
     /// Gets the default system instructions that guide the agent to use reasoning tools effectively.
     /// </summary>
-    public static string DefaultSystemInstructions => """
+    public const string DefaultSystemInstructions = """
         You are an AI assistant with advanced reasoning capabilities.
 
         When solving complex problems or answering questions that require analysis:
