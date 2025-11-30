@@ -3,6 +3,7 @@ using AgenTerra.Core;
 using AgenTerra.Core.Agent;
 using AgenTerra.Core.Knowledge;
 using AgenTerra.Core.Reasoning;
+using AgenTerra.Core.State;
 using Microsoft.Extensions.AI;
 using OllamaSharp;
 using OpenAI;
@@ -75,6 +76,7 @@ builder.Services.AddSingleton<Func<string?, string?, IChatClient, AgenTerraAgent
 {
     var reasoningTool = sp.GetRequiredService<IReasoningTool>();
     var documentReaderFactory = sp.GetRequiredService<DocumentReaderFactory>();
+    var stateStore = sp.GetRequiredService<IWorkflowStateStore>();
     
     return (sessionId, systemPrompt, chatClient) =>
     {
@@ -82,7 +84,8 @@ builder.Services.AddSingleton<Func<string?, string?, IChatClient, AgenTerraAgent
             .WithChatClient(chatClient)
             .WithName("AgenTerra Assistant")
             .WithReasoningTools(reasoningTool)
-            .WithKnowledgeTools(documentReaderFactory);
+            .WithKnowledgeTools(documentReaderFactory)
+            .WithStateStore(stateStore);
 
         if (!string.IsNullOrWhiteSpace(sessionId))
         {
